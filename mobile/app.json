@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "PET-SOS",
+    "slug": "pet-sos",
+    "scheme": "petsos",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": ["expo-router", "expo-secure-store"],
+    "android": { "package": "br.com.petsos.app" },
+    "ios": { "bundleIdentifier": "br.com.petsos.app" },
+    "experiments": { "typedRoutes": true }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "pet-sos",
+  "private": true,
+  "workspaces": ["backend", "mobile"],
+  "scripts": {
+    "dev:api": "npm --workspace backend run dev",
+    "build:api": "npm --workspace backend run build",
+    "typecheck": "npm --workspace backend run typecheck && npm --workspace mobile run typecheck",
+    "lint": "npm --workspace backend run lint",
+    "test": "npm --workspace backend test",
+    "db:generate": "npm --workspace backend run db:generate",
+    "db:migrate": "npm --workspace backend run db:migrate",
+    "db:migrate:dev": "npm --workspace backend run db:migrate:dev",
+    "db:admin": "npm --workspace backend run db:admin"
+  }
+}

@@ -1,0 +1,397 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  CUSTOMER
+}
+enum ServiceCode {
+  BATH
+  GROOM
+  BATH_GROOM
+}
+enum ScheduleBlockType {
+  ABSOLUTE
+  EXCLUSIVE
+}
+enum AppointmentSource {
+  CUSTOMER
+  ADMIN
+}
+enum BillingMode {
+  CASH_ON_COMPLETION
+  PAY_LATER
+  PERIODIC
+}
+enum BillingFrequency {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+enum BillingAgreementType {
+  ACCUMULATED
+  FIXED_PACKAGE
+}
+enum PaymentMethod {
+  PIX
+  CASH
+  DEBIT_CARD
+  CREDIT_CARD
+  OTHER
+}
+enum CashDirection {
+  IN
+  OUT
+  ADJUSTMENT
+}
+enum NotificationType {
+  APPOINTMENT_CREATED
+  APPOINTMENT_RESCHEDULED
+  APPOINTMENT_CANCELLED
+  BILLING_UPDATE
+}
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique
+  passwordHash String @map("password_hash")
+  role Role @default(CUSTOMER)
+  active Boolean @default(true)
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  customer Customer?
+  refreshSessions RefreshSession[]
+  auditLogs AuditLog[]
+  @@map("users")
+}
+
+model RefreshSession {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  tokenHash String @unique @map("token_hash")
+  familyId String @map("family_id") @db.Uuid
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@index([userId, expiresAt])
+  @@map("refresh_sessions")
+}
+
+model Customer {
+  id String @id @default(uuid()) @db.Uuid
+  userId String? @unique @map("user_id") @db.Uuid
+  name String
+  phone String
+  email String?
+  notes String?
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict)
+  pets Pet[]
+  appointments Appointment[]
+  receivables Receivable[]
+  agreements BillingAgreement[]
+  @@index([phone])
+  @@index([name])
+  @@map("customers")
+}
+
+model Pet {
+  id String @id @default(uuid()) @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  name String
+  species String
+  breed String?
+  size String
+  notes String?
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  appointments Appointment[]
+  @@index([customerId, active])
+  @@unique([id, customerId])
+  @@map("pets")
+}
+
+model Service {
+  id String @id @default(uuid()) @db.Uuid
+  code ServiceCode @unique
+  name String
+  durationMinutes Int @map("duration_minutes")
+  priceCents Int @map("price_cents")
+  active Boolean @default(true)
+  appointments Appointment[]
+  @@map("services")
+}
+
+model ShopSettings {
+  id Int @id @default(1)
+  timezone String @default("America/Sao_Paulo")
+  slotMinutes Int @default(15) @map("slot_minutes")
+  minAdvanceMinutes Int @default(60) @map("min_advance_minutes")
+  maxAdvanceDays Int @default(60) @map("max_advance_days")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  hours WorkingHour[]
+  stations Station[]
+  @@map("shop_settings")
+}
+
+model WorkingHour {
+  id String @id @default(uuid()) @db.Uuid
+  settingsId Int @map("settings_id")
+  weekday Int
+  startMinute Int @map("start_minute")
+  endMinute Int @map("end_minute")
+  settings ShopSettings @relation(fields: [settingsId], references: [id], onDelete: Cascade)
+  @@index([settingsId, weekday])
+  @@map("working_hours")
+}
+
+model Station {
+  id String @id @default(uuid()) @db.Uuid
+  settingsId Int @map("settings_id")
+  name String
+  active Boolean @default(true)
+  settings ShopSettings @relation(fields: [settingsId], references: [id], onDelete: Restrict)
+  appointments Appointment[]
+  blocks ScheduleBlock[]
+  @@map("stations")
+}
+
+model ScheduleBlock {
+  id String @id @default(uuid()) @db.Uuid
+  startsAt DateTime @map("starts_at")
+  endsAt DateTime @map("ends_at")
+  type ScheduleBlockType
+  stationId String? @map("station_id") @db.Uuid
+  expiresAt DateTime? @map("expires_at")
+  reason String
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  station Station? @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  @@index([startsAt, endsAt])
+  @@map("schedule_blocks")
+}
+
+model Appointment {
+  id String @id @default(uuid()) @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  petId String @map("pet_id") @db.Uuid
+  serviceId String @map("service_id") @db.Uuid
+  stationId String @map("station_id") @db.Uuid
+  startsAt DateTime @map("starts_at")
+  endsAt DateTime @map("ends_at")
+  durationSnapshot Int @map("duration_snapshot")
+  priceSnapshotCents Int @map("price_snapshot_cents")
+  source AppointmentSource
+  completedAt DateTime? @map("completed_at")
+  completedBy String? @map("completed_by") @db.Uuid
+  cancelledAt DateTime? @map("cancelled_at")
+  cancelledBy String? @map("cancelled_by") @db.Uuid
+  cancellationReason String? @map("cancellation_reason")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  pet Pet @relation(fields: [petId, customerId], references: [id, customerId], onDelete: Restrict)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  station Station @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  history AppointmentHistory[]
+  receivable Receivable?
+  @@index([stationId, startsAt, endsAt])
+  @@index([customerId, startsAt])
+  @@map("appointments")
+}
+
+model AppointmentHistory {
+  id String @id @default(uuid()) @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  event String
+  before Json?
+  after Json?
+  reason String?
+  createdAt DateTime @default(now()) @map("created_at")
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  @@index([appointmentId, createdAt])
+  @@map("appointment_history")
+}
+
+model IdempotencyRecord {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  operation String
+  key String
+  payloadHash String @map("payload_hash")
+  resourceId String @map("resource_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([actorId, operation, key])
+  @@map("idempotency_records")
+}
+
+model BillingAgreement {
+  id String @id @default(uuid()) @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  type BillingAgreementType
+  mode BillingMode
+  frequency BillingFrequency
+  startsOn DateTime @map("starts_on") @db.Date
+  endsOn DateTime? @map("ends_on") @db.Date
+  billingDay Int? @map("billing_day")
+  dueDays Int @default(0) @map("due_days")
+  fixedAmountCents Int? @map("fixed_amount_cents")
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  cycles BillingCycle[]
+  @@index([customerId, active])
+  @@map("billing_agreements")
+}
+
+model BillingCycle {
+  id String @id @default(uuid()) @db.Uuid
+  agreementId String @map("agreement_id") @db.Uuid
+  periodStart DateTime @map("period_start") @db.Date
+  periodEnd DateTime @map("period_end") @db.Date
+  dueAt DateTime @map("due_at")
+  closedAt DateTime? @map("closed_at")
+  amountCents Int @map("amount_cents")
+  agreement BillingAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  receivable Receivable?
+  @@unique([agreementId, periodStart, periodEnd])
+  @@map("billing_cycles")
+}
+
+model Receivable {
+  id String @id @default(uuid()) @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  appointmentId String? @unique @map("appointment_id") @db.Uuid
+  cycleId String? @unique @map("cycle_id") @db.Uuid
+  amountCents Int @map("amount_cents")
+  dueAt DateTime? @map("due_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  cycle BillingCycle? @relation(fields: [cycleId], references: [id], onDelete: Restrict)
+  allocations PaymentAllocation[]
+  @@index([customerId, dueAt])
+  @@map("receivables")
+}
+
+model Payment {
+  id String @id @default(uuid()) @db.Uuid
+  amountCents Int @map("amount_cents")
+  method PaymentMethod
+  effectiveAt DateTime @map("effective_at")
+  createdBy String @map("created_by") @db.Uuid
+  idempotencyKey String @map("idempotency_key")
+  reversedAt DateTime? @map("reversed_at")
+  reversalReason String? @map("reversal_reason")
+  allocations PaymentAllocation[]
+  cashMovement CashMovement?
+  @@unique([createdBy, idempotencyKey])
+  @@map("payments")
+}
+
+model PaymentAllocation {
+  id String @id @default(uuid()) @db.Uuid
+  paymentId String @map("payment_id") @db.Uuid
+  receivableId String @map("receivable_id") @db.Uuid
+  amountCents Int @map("amount_cents")
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  receivable Receivable @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  @@unique([paymentId, receivableId])
+  @@map("payment_allocations")
+}
+
+model Payable {
+  id String @id @default(uuid()) @db.Uuid
+  description String
+  supplier String?
+  category String
+  amountCents Int @map("amount_cents")
+  dueAt DateTime? @map("due_at")
+  cancelledAt DateTime? @map("cancelled_at")
+  createdBy String @map("created_by") @db.Uuid
+  settlements PayableSettlement[]
+  @@index([dueAt, cancelledAt])
+  @@map("payables")
+}
+
+model PayableSettlement {
+  id String @id @default(uuid()) @db.Uuid
+  payableId String @map("payable_id") @db.Uuid
+  amountCents Int @map("amount_cents")
+  method PaymentMethod
+  effectiveAt DateTime @map("effective_at")
+  createdBy String @map("created_by") @db.Uuid
+  idempotencyKey String @map("idempotency_key")
+  payable Payable @relation(fields: [payableId], references: [id], onDelete: Restrict)
+  cashMovement CashMovement?
+  @@unique([createdBy, idempotencyKey])
+  @@map("payable_settlements")
+}
+
+model CashMovement {
+  id String @id @default(uuid()) @db.Uuid
+  direction CashDirection
+  amountCents Int @map("amount_cents")
+  effectiveAt DateTime @map("effective_at")
+  reason String?
+  createdBy String @map("created_by") @db.Uuid
+  idempotencyKey String? @map("idempotency_key")
+  paymentId String? @unique @map("payment_id") @db.Uuid
+  settlementId String? @unique @map("settlement_id") @db.Uuid
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  settlement PayableSettlement? @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  @@index([effectiveAt])
+  @@unique([createdBy, idempotencyKey])
+  @@map("cash_movements")
+}
+
+model CashClosing {
+  id String @id @default(uuid()) @db.Uuid
+  businessDate DateTime @map("business_date") @db.Date
+  openingCents Int @map("opening_cents")
+  expectedCents Int @map("expected_cents")
+  countedCashCents Int? @map("counted_cash_cents")
+  differenceCents Int? @map("difference_cents")
+  note String?
+  closedBy String @map("closed_by") @db.Uuid
+  closedAt DateTime @default(now()) @map("closed_at")
+  @@unique([businessDate])
+  @@map("cash_closings")
+}
+
+model Notification {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  type NotificationType
+  payload Json
+  readAt DateTime? @map("read_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  action String
+  entity String
+  entityId String @map("entity_id")
+  metadata Json?
+  createdAt DateTime @default(now()) @map("created_at")
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@index([entity, entityId, createdAt])
+  @@map("audit_logs")
+}
