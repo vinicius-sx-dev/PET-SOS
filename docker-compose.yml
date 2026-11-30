@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: petsos
+      POSTGRES_PASSWORD: petsos
+      POSTGRES_DB: petsos
+    ports:
+      - "5432:5432"
+    volumes:
+      - petsos_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U petsos -d petsos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  petsos_postgres:

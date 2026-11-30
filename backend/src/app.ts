@@ -1,0 +1,25 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import rateLimit from 'express-rate-limit';
+import { authRouter } from './routes/auth.js';
+import { resourceRouter } from './routes/resources.js';
+import { appointmentRouter } from './routes/appointments.js';
+import { financeRouter } from './routes/finance.js';
+import { errorHandler } from './lib/errors.js';
+
+export const app = express();
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(x => x.trim()) : false }));
+app.use(express.json({ limit: '32kb' }));
+app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
+app.use('/api/v1/auth/login', loginLimiter);
+app.use('/api/v1/auth/register', loginLimiter);
+app.use('/api/v1/auth', authRouter);
+app.use('/api/v1', resourceRouter);
+app.use('/api/v1', appointmentRouter);
+app.use('/api/v1', financeRouter);
+app.get('/openapi.json', (_req, res) => res.json({ openapi: '3.1.0', info: { title: 'PET-SOS API', version: '1.0.0' }, servers: [{ url: '/api/v1' }], paths: { '/auth/register': { post: { summary: 'Criar conta de cliente' } }, '/auth/login': { post: { summary: 'Entrar' } }, '/services': { get: { summary: 'Consultar catálogo ativo' }, post: { summary: 'Configurar serviço (admin)' } }, '/availability': { get: { summary: 'Consultar horários disponíveis' } }, '/appointments': { get: { summary: 'Consultar agenda própria ou geral' }, post: { summary: 'Reservar horário' } }, '/appointments/{id}/complete': { post: { summary: 'Concluir atendimento (admin)' } } } }));
+app.use(errorHandler);
